@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Rosa en Python</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #000; }
+    canvas { display: block; width: 100%; height: 100%; }
+    .title {
+      position: fixed; top: 12px; left: 50%; transform: translateX(-50%);
+      color: #7ea4ff; font: 600 14px/1.2 Georgia, serif; text-shadow: 0 1px 8px #254; z-index: 2;
+      opacity: .95; pointer-events: none;
+    }
+    .controls { position: fixed; right: 14px; top: 12px; display:flex; gap:8px; z-index:3; }
+    button { width:32px; height:32px; border-radius:50%; border:1px solid #5a9bd2;
+      background:rgba(0,15,35,.25); color:#67afff; font:20px/1 Arial; cursor:pointer; backdrop-filter:blur(4px); }
+    button:hover { background:rgba(35,85,140,.35); }
+  </style>
+</head>
+<body>
+  <div class="title">Rosa en Python</div>
+  <div class="controls"><button id="pause" aria-label="Pause">Ⅱ</button><button id="reset" aria-label="Reset">×</button></div>
+  <canvas id="rose"></canvas>
+<script>
+'use strict';
+const canvas = document.getElementById('rose');
+const ctx = canvas.getContext('2d');
+let W=0,H=0,DPR=1,paused=false,start=performance.now();
+const words=['love','bloom()','import love','dream()','grow()','while True:','hope','life','beautiful','create()'];
+const stars=[];
+
+function resize(){
+  DPR=Math.min(devicePixelRatio||1,2); W=innerWidth; H=innerHeight;
+  canvas.width=W*DPR; canvas.height=H*DPR; ctx.setTransform(DPR,0,0,DPR,0,0);
+  stars.length=0;
+  for(let i=0;i<155;i++) stars.push({x:Math.random()*W,y:Math.random()*H,r:Math.random()*1.8+.3,a:Math.random()*.7+.15,s:Math.random()*1.5+.2});
+}
+addEventListener('resize',resize); resize();
+
+document.getElementById('pause').onclick=e=>{paused=!paused;e.target.textContent=paused?'▶':'Ⅱ';};
+document.getElementById('reset').onclick=()=>start=performance.now();
+
+function heart(t){
+  const s=.001; let x=16*Math.pow(Math.sin(t),3); let y=13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t);
+  return [x*s,y*-s];
+}
+
+function petal(x,y,a,layer,open,flip){
+  ctx.save(); ctx.translate(x,y); ctx.rotate(a);
+  ctx.scale(open*.95+flip*.2,open*.72+layer*.03);
+  const g=ctx.createRadialGradient(0,0,2,0,0,90);
+  g.addColorStop(0,layer<2?'#ffd3df':'#ff79a8');
+  g.addColorStop(.35,layer<2?'#ff2b78':'#ff174f');
+  g.addColorStop(1,'rgba(110,0,35,.12)');
+  ctx.fillStyle=g;
+  ctx.beginPath(); ctx.moveTo(0,18); ctx.bezierCurveTo(-48,-12,-54,-62,-6,-86); ctx.bezierCurveTo(8,-92,25,-70,32,-48); ctx.bezierCurveTo(38,-26,24,4,0,18); ctx.fill();
+  ctx.restore();
+}
+
+let last=performance.now(), elapsed=0;
+function draw(now){
+  if(!paused) elapsed += Math.min((now-last)/1000,.05); last=now;
+  const cx=W*.5, cy=H*.5-10;
+  const scale=Math.min(W/1000,H/800)*.9;
+  ctx.fillStyle='#000'; ctx.fillRect(0,0,W,H);
+
+  for(const s of stars){
+    s.y=(s.y+s.s*.08)%H;
+    ctx.globalAlpha=s.a*(.55+.45*Math.sin(now*.001*s.s+s.x)); ctx.fillStyle='#7ca9ff';
+    ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);ctx.fill();
+  }
+  ctx.globalAlpha=1;
+
+  const open=Math.max(0,Math.min(1,(elapsed-1.5)/5));
+  const bloom=open*open*(3-2*open);
+  ctx.save(); ctx.translate(cx,cy); ctx.scale(scale,scale);
+
+  // stem
+  ctx.strokeStyle='#19b96b'; ctx.lineWidth=9; ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(0,95);ctx.bezierCurveTo(-8,220,16,330,5,445);ctx.stroke();
+  ctx.globalAlpha=.22;ctx.lineWidth=2;ctx.strokeStyle='#8affc8';ctx.stroke();ctx.globalAlpha=1;
+
+  // leaves
+  for(const side of [-1,1]){
+    ctx.save();ctx.scale(side,1);ctx.translate(5,280);ctx.rotate(.12+side*.12);
+    ctx.fillStyle='#0b9e57';ctx.strokeStyle='#4de1a1';ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(0,0);ctx.quadraticCurveTo(90,-75,175,-10);ctx.quadraticCurveTo(95,35,0,0);ctx.fill();ctx.stroke();ctx.restore();
+  }
+
+  // petals
+  const layers=[
+    {n:16,r:150,rot:0,alpha:1}, {n:13,r:125,rot:.18,alpha:.95},
+    {n:11,r:92,rot:.08,alpha:.9}, {n:8,r:62,rot:.28,alpha:.95}
+  ];
+  for(let li=0;li<layers.length;li++){
+    const layer=layers[li];
+    for(let i=0;i<layer.n;i++){
+      const a=i*Math.PI*2/layer.n+layer.rot+Math.sin(elapsed*.35+li)*.05;
+      const rr=li===0?30+50*bloom:layer.r*bloom;
+      petal(Math.cos(a)*rr,Math.sin(a)*rr*.52-25,a+Math.PI/2,li,.25+.75*bloom,(li%2)?-1:1);
+    }
+  }
+
+  // sparkling words and symbols
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  for(let i=0;i<125;i++){
+    const ang=(i*137.508)*Math.PI/180, r=(18+(i%47))*(.35+.65*bloom);
+    const x=Math.cos(ang)*r*(.9+.25*bloom), y=Math.sin(ang)*r*.55-25;
+    const id=i%words.length;ctx.font=(i%5===0?'bold 13':'11')+'px monospace';
+    ctx.fillStyle=i%4===0?'#ffc2d8':i%5===0?'#ff6fa4':'#e91e63';ctx.globalAlpha=.25+.75*Math.min(1,elapsed/2);
+    ctx.fillText(i%3===0?words[id]:('*+.♥')[i%5],x,y);
+  }
+  ctx.globalAlpha=1;
+
+  // center glow
+  const cg=ctx.createRadialGradient(0,-30,2,0,-30,65+bloom*20);
+  cg.addColorStop(0,'#fffbe8');cg.addColorStop(.12,'#ffd58a');cg.addColorStop(.5,'#ff6ca5');cg.addColorStop(1,'rgba(255,40,100,0)');
+  ctx.fillStyle=cg;ctx.beginPath();ctx.arc(0,-30,75+bloom*20,0,Math.PI*2);ctx.fill();
+  ctx.restore();
+
+  // final message
+  if(elapsed>8){
+    ctx.save();ctx.globalAlpha=Math.min(1,(elapsed-8)/2);ctx.fillStyle='#ffd0dc';ctx.textAlign='center';ctx.font='italic 24px Georgia, serif';
+    ctx.fillText('Hay cosas que también se pueden programar con el corazón.',cx,H-45);ctx.restore();
+  }
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
